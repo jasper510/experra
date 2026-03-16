@@ -6,6 +6,11 @@ import streamlit as st
 from dotenv import load_dotenv
 from openai import OpenAI
 
+if "papers_used" not in st.session_state:
+    st.session_state.papers_used = 0
+
+MAX_PAPERS = 3
+
 load_dotenv()
 
 api_key = os.getenv("OPENAI_API_KEY")
@@ -81,7 +86,6 @@ Paper excerpt:
     except Exception as e:
         return f"Error analyzing chunk: {str(e)}"
 
-
 def build_final_summary(chunk_summaries):
     joined = "\n\n".join(chunk_summaries)
 
@@ -111,20 +115,28 @@ Partial analyses:
         return response.output_text
     except Exception as e:
         return f"Error building final summary: {str(e)}"
+
 st.divider()
 
 uploaded_file = st.file_uploader("Upload a PDF", type=["pdf"])
 
 if uploaded_file is not None:
     st.success(f"Uploaded: {uploaded_file.name}")
+    st.info(f"Free analyses remaining this session: {MAX_PAPERS - st.session_state.papers_used}")
 
     if st.button("Analyze Paper"):
+        if st.session_state.papers_used >= MAX_PAPERS:
+            st.warning("Free limit reached for this session.")
+            st.stop()
+
         with st.spinner("Extracting text from PDF..."):
             text = extract_text_from_pdf(uploaded_file)
 
         if not text.strip():
             st.error("Could not extract text from this PDF.")
         else:
+            st.session_state.papers_used += 1
+
             st.info(f"Extracted approximately {len(text):,} characters.")
 
             with st.spinner("Breaking paper into chunks..."):
@@ -148,6 +160,9 @@ if uploaded_file is not None:
             st.download_button(
                 label="Download Analysis as TXT",
                 data=final_summary,
-                file_name="paper_analysis.txt",
+                file_name=f"{uploaded_file.name}_analysis.txt",
                 mime="text/plain"
             )
+
+st.divider()
+st.caption("Experra — AI tool for understanding research papers faster.")
